@@ -2,54 +2,46 @@ package com.quickcommerce.product.service;
 
 import com.quickcommerce.product.dto.ProductRequest;
 import com.quickcommerce.product.dto.ProductResponse;
+import com.quickcommerce.product.entity.Product;
 import com.quickcommerce.product.exception.ProductNotFoundException;
-import org.springframework.stereotype.Service;
+import com.quickcommerce.product.repository.ProductRepository;
 
-import java.math.BigDecimal;
-import java.util.ArrayList;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
 
 @Service
+@Transactional
 public class ProductService {
 
-    private final List<ProductResponse> products = new ArrayList<>();
+    private final ProductRepository productRepository;
 
-    private final AtomicLong idGenerator = new AtomicLong(3);
-
-    public ProductService() {
-        products.add(new ProductResponse(
-                1L, "Amul Milk", "Full cream milk 500ml",
-                new BigDecimal("35.00"), "Dairy", true
-        ));
-
-        products.add(new ProductResponse(
-                2L, "Brown Bread", "Whole wheat brown bread",
-                new BigDecimal("45.00"), "Bakery", true
-        ));
-
-        products.add(new ProductResponse(
-                3L, "Farm Eggs", "Pack of 6 fresh eggs",
-                new BigDecimal("60.00"), "Eggs", true
-        ));
+    public ProductService(ProductRepository productRepository) {
+        this.productRepository = productRepository;
     }
 
+    @Transactional(readOnly = true)
     public List<ProductResponse> getAllProducts() {
-        return List.copyOf(products);
+
+        return productRepository.findAll()
+                .stream()
+                .map(this::mapToResponse)
+                .toList();
     }
 
+    @Transactional(readOnly = true)
     public ProductResponse getProductById(Long id) {
-        return products.stream()
-                .filter(product -> product.id().equals(id))
-                .findFirst()
+
+        Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ProductNotFoundException(id));
+
+        return mapToResponse(product);
     }
 
     public ProductResponse createProduct(ProductRequest request) {
-        Long id = idGenerator.incrementAndGet();
 
-        ProductResponse product = new ProductResponse(
-                id,
+        Product product = new Product(
                 request.name(),
                 request.description(),
                 request.price(),
@@ -57,44 +49,44 @@ public class ProductService {
                 request.available()
         );
 
-        products.add(product);
-        return product;
+        Product savedProduct = productRepository.save(product);
+
+        return mapToResponse(savedProduct);
     }
 
     public ProductResponse updateProduct(Long id, ProductRequest request) {
-        int productIndex = -1;
 
-        for (int i = 0; i < products.size(); i++) {
-            if (products.get(i).id().equals(id)) {
-                productIndex = i;
-                break;
-            }
-        }
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new ProductNotFoundException(id));
 
-        if (productIndex == -1) {
-            throw new ProductNotFoundException(id);
-        }
+        product.setName(request.name());
+        product.setDescription(request.description());
+        product.setPrice(request.price());
+        product.setCategory(request.category());
+        product.setAvailable(request.available());
 
-        ProductResponse updatedProduct = new ProductResponse(
-                id,
-                request.name(),
-                request.description(),
-                request.price(),
-                request.category(),
-                request.available()
-        );
+        Product updatedProduct = productRepository.save(product);
 
-        products.set(productIndex, updatedProduct);
-        return updatedProduct;
+        return mapToResponse(updatedProduct);
     }
 
     public void deleteProduct(Long id) {
-        boolean removed = products.removeIf(
-                product -> product.id().equals(id)
-        );
 
-        if (!removed) {
-            throw new ProductNotFoundException(id);
-        }
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new ProductNotFoundException(id));
+
+        productRepository.delete(product);
+    }
+
+    private ProductResponse mapToResponse(Product product) {
+
+        return new ProductResponse(
+                product.getId(),
+                product.getName(),
+                product.getDescription(),
+                product.getPrice(),
+                product.getCategory(),
+                product.isAvailable()
+        );
     }
 }
